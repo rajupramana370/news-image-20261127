@@ -4,7 +4,7 @@
 
 # The World in One Day — Friday 27 November 2026
 
-One image that sums up the world's news of Friday 27 November 2026, drawn as a newspaper front page: a US fighter jet disabling the blockade-running cargo ship Pacific Archer in the Gulf of Oman leads, with Zelensky puzzled by Trump's "friend" label for Putin, a Thanksgiving storm cutting power to up to a million US customers, groceries joining the Black Friday spree, and France slipping into technical recession — plus Wall Street's best week in over a year and the day's other headlines in the footer ticker.
+One image that sums up the world's news of Friday 27 November 2026, drawn as a newspaper front page. The lead story: a US fighter jet disabling the blockade-running cargo ship Pacific Archer in the Gulf of Oman. Around it: Zelensky puzzled by Trump's "friend" label for Putin, a Thanksgiving storm cutting power to up to a million US customers, groceries joining the Black Friday spree, and France slipping into technical recession — plus Wall Street's best week in over a year and the day's other headlines in the footer ticker.
 
 ![The World in One Day — 27 November 2026](entry.png)
 

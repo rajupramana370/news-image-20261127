@@ -1,235 +1,228 @@
 #!/usr/bin/env python3
-"""Draw the front page of 'The World in One Day' for Friday 27 November 2026.
+"""Front page of 'The World in One Day' — Friday 27 November 2026.
 
-A single 1024x1024 PNG newspaper front page summarising the day's world news.
-Deterministic: no network, no randomness, no timestamps. Run with:
-    python3 render_front_page.py
-which writes entry.png next to this script.
+Renders one 1024x1024 PNG that sums up the day's world news as a newspaper
+front page. Fully deterministic: no network, no randomness, no clock.
+    python3 render_front_page.py     # writes entry.png beside this file
 """
-import math
 import os
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1024, 1024
-PAPER = (247, 243, 232)
-INK = (17, 17, 17)
-RED = (185, 28, 28)
-GREY = (90, 88, 80)
-GOLD = (202, 138, 4)
-BLUE = (29, 78, 216)
-TEAL = (13, 116, 128)
-BROWN = (101, 67, 33)
-
-SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
-SERIF_B = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
-SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-SANS_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+PAGE = 1024
+C = {
+    "paper": (247, 243, 232), "ink": (17, 17, 17), "red": (185, 28, 28),
+    "grey": (90, 88, 80), "gold": (202, 138, 4), "blue": (29, 78, 216),
+    "teal": (13, 116, 128), "brown": (101, 67, 33),
+}
+FONTS = {
+    "serif": "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+    "serif_b": "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+    "sans": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "sans_b": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+}
 
 
-def font(path, size):
-    return ImageFont.truetype(path, size)
+def F(kind, size):
+    return ImageFont.truetype(FONTS[kind], size)
 
 
-def wrap(draw, text, fnt, max_w):
-    """Greedy word wrap returning a list of lines that fit max_w."""
-    lines, cur = [], ""
+def fit_lines(d, text, fnt, max_w):
+    """Split text into lines that each fit max_w pixels."""
+    done, pending = [], ""
     for word in text.split():
-        trial = (cur + " " + word).strip()
-        if draw.textlength(trial, font=fnt) <= max_w:
-            cur = trial
+        trial = (pending + " " + word).strip()
+        if d.textlength(trial, font=fnt) <= max_w:
+            pending = trial
         else:
-            if cur:
-                lines.append(cur)
-            cur = word
-    if cur:
-        lines.append(cur)
-    return lines
+            done.append(pending)
+            pending = word
+    if pending:
+        done.append(pending)
+    return done
 
 
-def para(draw, xy, text, fnt, max_w, fill=INK, leading=4):
-    x, y = xy
-    for line in wrap(draw, text, fnt, max_w):
-        draw.text((x, y), line, font=fnt, fill=fill)
+def block(d, x, y, text, fnt, max_w, fill, leading):
+    """Draw a wrapped paragraph; return the y just below it."""
+    for ln in fit_lines(d, text, fnt, max_w):
+        d.text((x, y), ln, font=fnt, fill=fill)
         y += fnt.size + leading
     return y
 
 
-def headline(draw, xy, text, fnt, max_w, fill=INK, leading=2):
-    return para(draw, xy, text, fnt, max_w, fill=fill, leading=leading)
+def centred(d, y, text, fnt, fill):
+    d.text(((PAGE - d.textlength(text, font=fnt)) / 2, y), text, font=fnt, fill=fill)
 
 
-def jet(draw, x, y, s):
-    """Fighter jet silhouette pictogram, nose to the right."""
-    body = [(x, y + 16 * s), (x + 52 * s, y + 4 * s), (x + 92 * s, y + 10 * s),
-            (x + 104 * s, y + 16 * s), (x + 92 * s, y + 22 * s),
-            (x + 52 * s, y + 26 * s), (x + 8 * s, y + 26 * s)]
-    draw.polygon(body, fill=INK)
-    draw.polygon([(x + 34 * s, y + 8 * s), (x + 52 * s, y - 14 * s),
-                  (x + 62 * s, y + 8 * s)], fill=INK)
-    draw.polygon([(x + 30 * s, y + 22 * s), (x + 48 * s, y + 40 * s),
-                  (x + 58 * s, y + 22 * s)], fill=INK)
-    draw.polygon([(x + 2 * s, y + 6 * s), (x + 12 * s, y + 16 * s),
-                  (x + 2 * s, y + 26 * s)], fill=RED)
-    draw.ellipse([x + 66 * s, y + 9 * s, x + 82 * s, y + 15 * s], fill=BLUE)
+def scaled(x, y, s, pts):
+    return [(x + px * s, y + py * s) for px, py in pts]
 
 
-def ship(draw, x, y, w, h):
-    """Cargo ship on waves pictogram."""
-    draw.rectangle([x, y + h * 0.3, x + w, y + h * 0.62], fill=BROWN)
-    draw.polygon([(x + w, y + h * 0.3), (x + w, y + h * 0.62),
-                  (x + w * 0.84, y + h * 0.92), (x + w * 0.72, y + h * 0.62)], fill=BROWN)
-    for i, col in enumerate((RED, BLUE, TEAL)):
+# ---------------- pictograms ----------------
+
+def pic_jet(d, x, y, s):
+    d.polygon(scaled(x, y, s, [(0, 16), (52, 4), (92, 10), (104, 16),
+                               (92, 22), (52, 26), (8, 26)]), fill=C["ink"])
+    d.polygon(scaled(x, y, s, [(34, 8), (52, -14), (62, 8)]), fill=C["ink"])
+    d.polygon(scaled(x, y, s, [(30, 22), (48, 40), (58, 22)]), fill=C["ink"])
+    d.polygon(scaled(x, y, s, [(2, 6), (12, 16), (2, 26)]), fill=C["red"])
+    d.ellipse([x + 66 * s, y + 9 * s, x + 82 * s, y + 15 * s], fill=C["blue"])
+
+
+def pic_ship(d, x, y, w, h):
+    hull = [(0, 0.30), (1, 0.30), (1, 0.62), (0.84, 0.92), (0.72, 0.62), (0, 0.62)]
+    d.polygon([(x + fx * w, y + fy * h) for fx, fy in hull], fill=C["brown"])
+    for i, col in enumerate((C["red"], C["blue"], C["teal"])):
         bx = x + w * (0.1 + 0.2 * i)
-        draw.rectangle([bx, y + h * 0.05, bx + w * 0.17, y + h * 0.3], fill=col)
-    draw.rectangle([x + w * 0.78, y - h * 0.08, x + w * 0.85, y + h * 0.3], fill=INK)
-    for wy in (y + h * 1.0, y + h * 1.14):
-        draw.arc([x, wy - 6, x + w, wy + 6], 0, 180, fill=BLUE, width=3)
+        d.rectangle([bx, y + h * 0.05, bx + w * 0.17, y + h * 0.3], fill=col)
+    d.rectangle([x + w * 0.78, y - h * 0.08, x + w * 0.85, y + h * 0.3], fill=C["ink"])
+    for f in (1.0, 1.14):
+        d.arc([x, y + h * f - 6, x + w, y + h * f + 6], 0, 180, fill=C["blue"], width=3)
 
 
-def bubbles(draw, x, y, s):
-    """Two speech bubbles pictogram (diplomatic words)."""
-    draw.rounded_rectangle([x, y, x + 52 * s, y + 34 * s], radius=8 * s,
-                           outline=INK, width=3)
-    draw.polygon([(x + 12 * s, y + 34 * s), (x + 12 * s, y + 46 * s),
-                  (x + 26 * s, y + 34 * s)], fill=INK)
-    draw.rounded_rectangle([x + 34 * s, y + 22 * s, x + 78 * s, y + 50 * s],
-                           radius=8 * s, outline=RED, width=3)
-    draw.polygon([(x + 62 * s, y + 50 * s), (x + 62 * s, y + 60 * s),
-                  (x + 50 * s, y + 50 * s)], fill=RED)
+def pic_bubbles(d, x, y, s):
+    d.rounded_rectangle([x, y, x + 52 * s, y + 34 * s], radius=8 * s,
+                        outline=C["ink"], width=3)
+    d.polygon(scaled(x, y, s, [(12, 34), (12, 46), (26, 34)]), fill=C["ink"])
+    d.rounded_rectangle([x + 34 * s, y + 22 * s, x + 78 * s, y + 50 * s],
+                        radius=8 * s, outline=C["red"], width=3)
+    d.polygon(scaled(x, y, s, [(62, 50), (62, 60), (50, 50)]), fill=C["red"])
     for bx in (12, 24, 36):
-        draw.ellipse([x + bx * s, y + 14 * s, x + (bx + 5) * s, y + 19 * s], fill=INK)
+        d.ellipse([x + bx * s, y + 14 * s, x + (bx + 5) * s, y + 19 * s], fill=C["ink"])
     for bx in (46, 56, 66):
-        draw.ellipse([x + bx * s, y + 33 * s, x + (bx + 5) * s, y + 38 * s], fill=RED)
+        d.ellipse([x + bx * s, y + 33 * s, x + (bx + 5) * s, y + 38 * s], fill=C["red"])
 
 
-def storm(draw, x, y, s):
-    """Storm cloud with rain and lightning pictogram."""
-    draw.ellipse([x, y + 8 * s, x + 44 * s, y + 30 * s], fill=GREY)
-    draw.ellipse([x + 22 * s, y, x + 66 * s, y + 30 * s], fill=GREY)
-    draw.rectangle([x + 6 * s, y + 20 * s, x + 60 * s, y + 31 * s], fill=GREY)
+def pic_storm(d, x, y, s):
+    d.ellipse([x, y + 8 * s, x + 44 * s, y + 30 * s], fill=C["grey"])
+    d.ellipse([x + 22 * s, y, x + 66 * s, y + 30 * s], fill=C["grey"])
+    d.rectangle([x + 6 * s, y + 20 * s, x + 60 * s, y + 31 * s], fill=C["grey"])
     for rx in (10, 26, 44):
-        draw.line([x + rx * s, y + 38 * s, x + (rx - 4) * s, y + 48 * s],
-                  fill=BLUE, width=3)
-    draw.polygon([(x + 36 * s, y + 34 * s), (x + 28 * s, y + 52 * s),
-                  (x + 36 * s, y + 52 * s), (x + 31 * s, y + 66 * s),
-                  (x + 46 * s, y + 46 * s), (x + 38 * s, y + 46 * s)], fill=GOLD)
+        d.line([x + rx * s, y + 38 * s, x + (rx - 4) * s, y + 48 * s],
+               fill=C["blue"], width=3)
+    d.polygon(scaled(x, y, s, [(36, 34), (28, 52), (36, 52), (31, 66),
+                               (46, 46), (38, 46)]), fill=C["gold"])
 
 
-def cart(draw, x, y, s):
-    """Shopping cart pictogram."""
-    draw.line([x, y + 6 * s, x + 8 * s, y + 6 * s], fill=INK, width=3)
-    draw.polygon([(x + 8 * s, y + 6 * s), (x + 62 * s, y + 6 * s),
-                  (x + 56 * s, y + 34 * s), (x + 14 * s, y + 34 * s)], outline=INK, width=3)
+def pic_cart(d, x, y, s):
+    d.line([x, y + 6 * s, x + 8 * s, y + 6 * s], fill=C["ink"], width=3)
+    d.polygon(scaled(x, y, s, [(8, 6), (62, 6), (56, 34), (14, 34)]),
+              outline=C["ink"], width=3)
     for vx in (22, 34, 46):
-        draw.line([x + vx * s, y + 9 * s, x + (vx - 2) * s, y + 31 * s], fill=INK, width=2)
-    draw.line([x + 11 * s, y + 20 * s, x + 59 * s, y + 20 * s], fill=INK, width=2)
+        d.line([x + vx * s, y + 9 * s, x + (vx - 2) * s, y + 31 * s],
+               fill=C["ink"], width=2)
+    d.line([x + 11 * s, y + 20 * s, x + 59 * s, y + 20 * s], fill=C["ink"], width=2)
     for wx in (20, 50):
-        draw.ellipse([x + wx * s, y + 40 * s, x + (wx + 8) * s, y + 48 * s], fill=RED)
-    draw.rectangle([x + 20 * s, y - 8 * s, x + 34 * s, y + 6 * s], fill=TEAL)
-    draw.rectangle([x + 38 * s, y - 4 * s, x + 50 * s, y + 6 * s], fill=GOLD)
+        d.ellipse([x + wx * s, y + 40 * s, x + (wx + 8) * s, y + 48 * s], fill=C["red"])
+    d.rectangle([x + 20 * s, y - 8 * s, x + 34 * s, y + 6 * s], fill=C["teal"])
+    d.rectangle([x + 38 * s, y - 4 * s, x + 50 * s, y + 6 * s], fill=C["gold"])
 
 
-def chart(draw, x, y, w, h, falling=False):
-    """Bar-chart pictogram, rising by default, falling on request."""
-    bars = [0.35, 0.55, 0.45, 0.75, 1.0]
+def pic_chart(d, x, y, w, h, falling=False):
+    fracs = [0.35, 0.55, 0.45, 0.75, 1.0]
     if falling:
-        bars = bars[::-1]
-    bw = w / (len(bars) * 1.6)
-    for i, f in enumerate(bars):
-        bx = x + i * (w / len(bars))
-        bh = h * f
-        draw.rectangle([bx, y + h - bh, bx + bw, y + h],
-                       fill=RED if i == len(bars) - 1 else GOLD)
-    draw.line([x, y + h, x + w, y + h], fill=INK, width=3)
+        fracs.reverse()
+    bw = w / (len(fracs) * 1.6)
+    for i, f in enumerate(fracs):
+        bx = x + i * (w / len(fracs))
+        col = C["red"] if i == len(fracs) - 1 else C["gold"]
+        d.rectangle([bx, y + h - h * f, bx + bw, y + h], fill=col)
+    d.line([x, y + h, x + w, y + h], fill=C["ink"], width=3)
+
+
+# ---------------- page sections ----------------
+
+def masthead(d):
+    d.rectangle([10, 10, PAGE - 11, PAGE - 11], outline=C["ink"], width=3)
+    d.rectangle([20, 20, PAGE - 21, PAGE - 21], outline=C["ink"], width=1)
+    centred(d, 34, "THE WORLD IN ONE DAY", F("serif_b", 62), C["ink"])
+    d.rectangle([48, 118, PAGE - 48, 122], fill=C["red"])
+    centred(d, 132, "FRIDAY, 27 NOVEMBER 2026  •  ONE IMAGE, THE WHOLE DAY",
+            F("sans_b", 21), C["red"])
+
+
+def lead(d):
+    d.line([48, 168, PAGE - 48, 168], fill=C["ink"], width=2)
+    pic_jet(d, 62, 218, 1.1)
+    pic_ship(d, 58, 330, 150, 74)
+    d.text((300, 182), "GULF OF OMAN", font=F("sans_b", 20), fill=C["red"])
+    y = block(d, 300, 212, "US JET DISABLES CARGO SHIP RUNNING IRAN BLOCKADE",
+              F("serif_b", 40), PAGE - 48 - 300, C["ink"], 4)
+    d.rectangle([300, y + 2, 420, y + 7], fill=C["red"])
+    block(d, 300, y + 8,
+          "A US fighter jet disables the Palau-flagged Pacific Archer as it "
+          "tries to break the naval blockade of an Iranian port, CENTCOM says.",
+          F("sans", 22), PAGE - 48 - 300, C["ink"], 5)
+    d.line([48, 462, PAGE - 48, 462], fill=C["ink"], width=2)
+
+
+STORIES = [
+    ("UKRAINE — DIPLOMACY", "ZELENSKY BAFFLED BY 'FRIEND' LABEL",
+     "Kyiv's president calls Trump's 'friend' label for Putin 'strange'; "
+     "Trump replies he wants a deal, not hostility.", "bubbles", "ink"),
+    ("UNITED STATES", "STORM DARKENS THANKSGIVING",
+     "Heavy rain and flooding batter the East Coast; up to a million "
+     "customers lose power and some 400 flights are cancelled.", "storm", "blue"),
+    ("BLACK FRIDAY", "GROCERIES JOIN THE SHOPPING SPREE",
+     "Shoppers add everyday essentials to their carts as AI tools and "
+     "high prices reshape the biggest shopping day.", "cart", "teal"),
+    ("FRANCE — EU", "FRANCE SLIPS INTO RECESSION",
+     "Third-quarter GDP is revised down 0.2%, and EU leaders end their "
+     "2028–2034 budget summit with no deal.", "chart_down", "red"),
+]
+
+
+def grid(d):
+    gx0, gy0, cw, ch, gap = 48, 482, 452, 148, 24
+    for i, (kicker, head, body, icon, colour) in enumerate(STORIES):
+        cx = gx0 + (i % 2) * (cw + gap)
+        cy = gy0 + (i // 2) * (ch + gap)
+        d.rectangle([cx, cy, cx + cw, cy + ch], outline=C["grey"], width=1)
+        px, py = cx + 12, cy + 16
+        if icon == "bubbles":
+            pic_bubbles(d, px, py + 6, 0.78)
+        elif icon == "storm":
+            pic_storm(d, px + 2, py + 2, 0.95)
+        elif icon == "cart":
+            pic_cart(d, px + 2, py + 10, 0.95)
+        else:
+            pic_chart(d, px + 2, py + 10, 56, 42, falling=True)
+        tx = cx + 92
+        d.text((tx, cy + 12), kicker, font=F("sans_b", 15), fill=C[colour])
+        y2 = block(d, tx, cy + 34, head, F("serif_b", 21), cw - 92 - 12,
+                   C["ink"], 2)
+        block(d, tx, y2 + 4, body, F("sans", 16), cw - 92 - 12, C["ink"], 3)
+
+
+def markets(d):
+    d.line([48, 812, PAGE - 48, 812], fill=C["ink"], width=2)
+    pic_chart(d, 60, 836, 64, 46)
+    d.text((150, 828), "WALL STREET'S BEST WEEK IN OVER A YEAR",
+           font=F("serif_b", 26), fill=C["ink"])
+    block(d, 150, 864,
+          "The S&P 500 jumps 1.6% on Friday to cap a roaring week for US stocks.",
+          F("sans", 18), PAGE - 48 - 150, C["ink"], 3)
+
+
+def ticker(d):
+    d.rectangle([48, 916, PAGE - 48, 986], fill=C["ink"])
+    text = ("KUWAIT DRONE ATTACK KILLS TWO ITALIAN TECHNICIANS  •  SAP CONFIRMS "
+            "SECURITY INCIDENT  •  SPAIN VOTES SUNDAY")
+    fnt = F("sans_b", 19)
+    lines = fit_lines(d, text, fnt, PAGE - 48 - 48 - 24)
+    ty = 951 - (len(lines) * 26) // 2
+    for ln in lines:
+        centred(d, ty, ln, fnt, C["paper"])
+        ty += 26
 
 
 def main():
-    img = Image.new("RGB", (W, H), PAPER)
+    img = Image.new("RGB", (PAGE, PAGE), C["paper"])
     d = ImageDraw.Draw(img)
-
-    # Double outer frame.
-    d.rectangle([10, 10, W - 11, H - 11], outline=INK, width=3)
-    d.rectangle([20, 20, W - 21, H - 21], outline=INK, width=1)
-
-    # ---- Masthead ----
-    mast = font(SERIF_B, 62)
-    title = "THE WORLD IN ONE DAY"
-    tw = d.textlength(title, font=mast)
-    d.text(((W - tw) / 2, 34), title, font=mast, fill=INK)
-    d.rectangle([48, 118, W - 48, 122], fill=RED)
-    sub = font(SANS_B, 21)
-    line = "FRIDAY, 27 NOVEMBER 2026  •  ONE IMAGE, THE WHOLE DAY"
-    lw = d.textlength(line, font=sub)
-    d.text(((W - lw) / 2, 132), line, font=sub, fill=RED)
-
-    # ---- Lead story: Gulf of Oman blockade ----
-    d.line([48, 168, W - 48, 168], fill=INK, width=2)
-    jet(d, 62, 218, 1.1)
-    ship(d, 58, 330, 150, 74)
-    d.text((300, 182), "GULF OF OMAN", font=font(SANS_B, 20), fill=RED)
-    y = headline(d, (300, 212), "US JET DISABLES CARGO SHIP RUNNING IRAN BLOCKADE",
-                 font(SERIF_B, 40), W - 48 - 300, leading=4)
-    d.rectangle([300, y + 2, 300 + 120, y + 7], fill=RED)
-    y = para(d, (300, y + 8),
-             "A US fighter jet disables the Palau-flagged Pacific Archer as "
-             "it tries to break the naval blockade of an Iranian port, "
-             "CENTCOM says.",
-             font(SANS, 22), W - 48 - 300, leading=5)
-    d.line([48, 462, W - 48, 462], fill=INK, width=2)
-
-    # ---- 2x2 story grid ----
-    cells = [
-        ("UKRAINE — DIPLOMACY", "ZELENSKY BAFFLED BY 'FRIEND' LABEL",
-         "Kyiv's president calls Trump's 'friend' label for Putin 'strange'; "
-         "Trump replies he wants a deal, not hostility.", bubbles, INK),
-        ("UNITED STATES", "STORM DARKENS THANKSGIVING",
-         "Heavy rain and flooding batter the East Coast; up to a million "
-         "customers lose power and some 400 flights are cancelled.", storm, BLUE),
-        ("BLACK FRIDAY", "GROCERIES JOIN THE SHOPPING SPREE",
-         "Shoppers add everyday essentials to their carts as AI tools and "
-         "high prices reshape the biggest shopping day.", cart, TEAL),
-        ("FRANCE — EU", "FRANCE SLIPS INTO RECESSION",
-         "Third-quarter GDP is revised down 0.2%, and EU leaders end their "
-         "2028–2034 budget summit with no deal.", chart, RED),
-    ]
-    gx0, gy0, cw, ch, gap = 48, 482, 452, 148, 24
-    for i, (kicker, head, body, pic, colour) in enumerate(cells):
-        cx = gx0 + (i % 2) * (cw + gap)
-        cy = gy0 + (i // 2) * (ch + gap)
-        d.rectangle([cx, cy, cx + cw, cy + ch], outline=GREY, width=1)
-        px, py = cx + 12, cy + 16
-        if pic is bubbles:
-            pic(d, px, py + 6, 0.78)
-        elif pic is storm:
-            pic(d, px + 2, py + 2, 0.95)
-        elif pic is cart:
-            pic(d, px + 2, py + 10, 0.95)
-        else:
-            pic(d, px + 2, py + 10, 56, 42, falling=True)
-        tx = cx + 92
-        d.text((tx, cy + 12), kicker, font=font(SANS_B, 15), fill=colour)
-        y2 = headline(d, (tx, cy + 34), head, font(SERIF_B, 21), cw - 92 - 12, leading=2)
-        para(d, (tx, y2 + 4), body, font(SANS, 16), cw - 92 - 12, leading=3)
-
-    # ---- Markets strip ----
-    d.line([48, 812, W - 48, 812], fill=INK, width=2)
-    chart(d, 60, 836, 64, 46)
-    d.text((150, 828), "WALL STREET'S BEST WEEK IN OVER A YEAR", font=font(SERIF_B, 26), fill=INK)
-    para(d, (150, 864), "The S&P 500 jumps 1.6% on Friday to cap a roaring "
-         "week for US stocks.", font(SANS, 18), W - 48 - 150, leading=3)
-
-    # ---- Footer ticker ----
-    d.rectangle([48, 916, W - 48, 986], fill=INK)
-    ticker = ("KUWAIT DRONE ATTACK KILLS TWO ITALIAN TECHNICIANS  •  SAP CONFIRMS "
-              "SECURITY INCIDENT  •  SPAIN VOTES SUNDAY")
-    tf = font(SANS_B, 19)
-    lines = wrap(d, ticker, tf, W - 48 - 48 - 24)
-    ty = 951 - (len(lines) * 26) // 2
-    for ln in lines:
-        lw2 = d.textlength(ln, font=tf)
-        d.text(((W - lw2) / 2, ty), ln, font=tf, fill=PAPER)
-        ty += 26
-
+    masthead(d)
+    lead(d)
+    grid(d)
+    markets(d)
+    ticker(d)
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
     img.save(out, "PNG")
     print("wrote", out, os.path.getsize(out), "bytes")

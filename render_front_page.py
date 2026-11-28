@@ -221,11 +221,10 @@ def main():
     # ---- Footer ticker ----
     d.rectangle([48, 916, W - 48, 986], fill=INK)
     ticker = ("KUWAIT DRONE ATTACK KILLS TWO ITALIAN TECHNICIANS  •  SAP CONFIRMS "
-              "SECURITY INCIDENT  •  SPAIN HEADS TO SUNDAY VOTE  •  NZ COALITION "
-              "ONE SEAT SHORT")
+              "SECURITY INCIDENT  •  SPAIN VOTES SUNDAY")
     tf = font(SANS_B, 19)
     lines = wrap(d, ticker, tf, W - 48 - 48 - 24)
-    ty = 928
+    ty = 951 - (len(lines) * 26) // 2
     for ln in lines:
         lw2 = d.textlength(ln, font=tf)
         d.text(((W - lw2) / 2, ty), ln, font=tf, fill=PAPER)
